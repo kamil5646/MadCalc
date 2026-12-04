@@ -9,6 +9,7 @@ import '../models/calculation_history_entry.dart';
 import '../models/cut_item.dart';
 import '../models/local_ai_analysis.dart';
 import '../models/measurement_unit.dart';
+import 'biuro_dialog.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({required this.controller, super.key});
@@ -403,6 +404,17 @@ class _HomePageState extends State<HomePage> {
                       controller.isExporting ? 'Tworzę PDF...' : 'Zapisz PDF',
                     ),
                   ),
+                  FilledButton.tonalIcon(
+                    onPressed: controller.canExport && !controller.isSendingToBiuro ? _handleSendToBiuro : null,
+                    icon: controller.isSendingToBiuro
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_rounded),
+                    label: const Text('Wyślij do zlecenia'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: controller.canPrint ? _handlePrint : null,
                     icon: controller.isPrinting
@@ -579,6 +591,14 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _handleExport() async {
     final message = await widget.controller.exportPdf();
+    if (!mounted || message == null) {
+      return;
+    }
+    _showMessage(message);
+  }
+
+  Future<void> _handleSendToBiuro() async {
+    final message = await showSendToBiuroDialog(context, widget.controller);
     if (!mounted || message == null) {
       return;
     }

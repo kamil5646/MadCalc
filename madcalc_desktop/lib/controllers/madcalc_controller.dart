@@ -15,6 +15,7 @@ import '../models/local_ai_analysis.dart';
 import '../models/measurement_unit.dart';
 import '../models/optimization_result.dart';
 import '../services/app_update_service.dart';
+import '../services/biuro_service.dart';
 import '../services/cut_optimizer.dart';
 import '../services/local_ai_analysis_service.dart';
 import '../services/local_ai_plan_generator_service.dart';
@@ -462,6 +463,35 @@ class MadCalcController extends ChangeNotifier {
       return 'Nie udało się zapisać raportu PDF.';
     } finally {
       isExporting = false;
+      notifyListeners();
+    }
+  }
+
+  final BiuroService biuro = BiuroService();
+  bool isSendingToBiuro = false;
+
+  /// Wysyła raport PDF do wybranego zlecenia w MAD-MAG Biuro, bez zapisywania na dysku.
+  /// Opcjonalnie dopisuje sztangi do listy "Materiał do kupienia" w zleceniu.
+  Future<String> sendToBiuro(BiuroJob job, {bool addMaterial = false}) async {
+    final snapshot = _pdfSnapshot();
+    if (snapshot == null) {
+      throw BiuroException('Najpierw wygeneruj plan cięcia.');
+    }
+    isSendingToBiuro = true;
+    notifyListeners();
+    try {
+      final data = await _buildPdfData(snapshot);
+      final name = _suggestedPdfFileName(snapshot.generatedAt);
+      await biuro.uploadFile(job.id, name, data);
+      if (addMaterial) {
+        final length = snapshot.unit.format(snapshot.settings.stockLengthMm);
+        await biuro.addMaterial(job.id, 'Sztanga $length (MadCalc)', '${snapshot.result.barCount} szt.');
+      }
+      return 'Wysłano do zlecenia ${job.number}${addMaterial ? ' (z materiałem)' : ''}.';
+    } on TimeoutException {
+      throw BiuroException('Tworzenie PDF trwało za długo. Spróbuj jeszcze raz.');
+    } finally {
+      isSendingToBiuro = false;
       notifyListeners();
     }
   }
